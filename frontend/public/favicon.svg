@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0b1026"/>
+  <rect x="10" y="7" width="44" height="50" rx="8" fill="#fff6e4" stroke="#0b1026" stroke-width="3"/>
+  <rect x="14" y="11" width="36" height="42" rx="5" fill="none" stroke="#f0445a" stroke-width="2.5"/>
+  <text x="32" y="45" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="34" fill="#f0445a">7</text>
+  <circle cx="48" cy="15" r="9" fill="#ffd447"/>
+  <text x="48" y="19" text-anchor="middle" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="11" fill="#0b1026">F</text>
+</svg>
