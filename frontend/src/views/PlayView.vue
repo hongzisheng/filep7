@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import SiteHeader from '../components/SiteHeader.vue'
 import { store, requireAuth, saveLastGame, toast } from '../store'
@@ -15,18 +15,52 @@ const AI_PROFILES = [
   { name: '铁皮机器人', avatar: '🤖' },
 ]
 
+const AI_DIFFICULTIES = [
+  { id: 'beginner', name: '入门级', icon: '🌱', desc: '保守易紧张，新手也能轻松取胜' },
+  { id: 'skilled', name: '熟练级', icon: '🎯', desc: '会根据爆牌概率判断进退' },
+  { id: 'master', name: '大师级', icon: '👑', desc: '精算风险与分数，招式老练' },
+]
+const DIFF_KEY = 'f7_ai_difficulty'
+const savedDifficulty = (() => {
+  try {
+    const v = localStorage.getItem(DIFF_KEY)
+    return AI_DIFFICULTIES.some((d) => d.id === v) ? v : 'skilled'
+  } catch (err) {
+    return 'skilled'
+  }
+})()
+
 const selectedMode = ref(null)
 const aiCount = ref(1)
-const maxPlayers = ref(4)
+const aiDifficulty = ref(savedDifficulty)
 const joinCode = ref('')
 const error = ref('')
 const startingAI = ref(false)
 const creatingRoom = ref(false)
 const joiningRoom = ref(false)
 
+const activeDifficulty = computed(() => AI_DIFFICULTIES.find((d) => d.id === aiDifficulty.value) || AI_DIFFICULTIES[1])
 const activeAiProfiles = computed(() => AI_PROFILES.slice(0, aiCount.value))
 const myAvatar = computed(() => (store.user ? avatarInfo(store.user.avatar, store.user.nickname) : { kind: 'text', src: '', text: '你' }))
 const prizePool = computed(() => 100 * aiCount.value)
+const pausedGame = ref(null)
+
+onMounted(async () => {
+  if (!store.token) return
+  try {
+    const data = await api.fetchResumableGame()
+    if (data?.game?.id) pausedGame.value = data.game
+  } catch (err) { /* 忽略，保持可正常开新局 */ }
+})
+
+function resumePaused() {
+  playSound('click')
+  if (!pausedGame.value?.id) return
+  const g = pausedGame.value
+  pausedGame.value = null
+  saveLastGame({ id: g.id, mode: 'ai', label: g.label || '人机 · 暂离中' })
+  router.push(`/game/${g.id}`)
+}
 
 function pick(mode) {
   if (selectedMode.value === mode) return
@@ -43,6 +77,14 @@ function changeAi(delta) {
   error.value = ''
 }
 
+function pickDifficulty(id) {
+  if (aiDifficulty.value === id) return
+  playSound('click')
+  aiDifficulty.value = id
+  try { localStorage.setItem(DIFF_KEY, id) } catch (err) { /* 忽略隐私模式写入失败 */ }
+  error.value = ''
+}
+
 function onCodeInput(event) {
   joinCode.value = String(event.target.value || '')
     .toUpperCase()
@@ -50,11 +92,6 @@ function onCodeInput(event) {
     .slice(0, 6)
   event.target.value = joinCode.value
   error.value = ''
-}
-
-function openRules() {
-  playSound('click')
-  store.rulesOpen = true
 }
 
 function handleError(err) {
@@ -73,8 +110,8 @@ async function startAI() {
   startingAI.value = true
   playSound('click')
   try {
-    const data = await api.createAiGame(aiCount.value)
-    saveLastGame({ id: data.game_id, mode: 'ai', label: `人机 · ${aiCount.value + 1} 人桌` })
+    const data = await api.createAiGame(aiCount.value, aiDifficulty.value)
+    saveLastGame({ id: data.game_id, mode: 'ai', label: `人机 · ${aiCount.value + 1} 人桌 · ${activeDifficulty.value.name}` })
     playSound('draw')
     router.push(`/game/${data.game_id}`)
   } catch (err) {
@@ -92,7 +129,7 @@ async function createRoom() {
   creatingRoom.value = true
   playSound('click')
   try {
-    const data = await api.createRoom(maxPlayers.value)
+    const data = await api.createRoom(4, 0)
     saveLastGame({ id: data.game_id, mode: 'online', label: '真人房 · 等待入座' })
     playSound('draw')
     router.push(`/game/${data.game_id}`)
@@ -175,8 +212,8 @@ async function joinRoom() {
           </span>
 
           <span class="mode-title">与真人对战</span>
-          <span class="mode-desc">开一间私人牌桌，把 6 位房间码发给朋友。2–4 人实时轮流翻牌，看谁先绷不住。</span>
-          <span class="mode-tags"><span>2–4 人</span><span>房间码邀请</span><span>实时同步</span></span>
+          <span class="mode-desc">开一间 4 人私人牌桌，把 6 位房间码发给朋友，或直接邀请在线好友入座。真人场获胜可累积排位胜点。</span>
+          <span class="mode-tags"><span>默认 4 人</span><span>好友邀请</span><span>排位胜点</span></span>
           <span class="mode-cta">
             <span>{{ selectedMode === 'online' ? '已选择 · 真人房' : '开一桌真人局' }}</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
@@ -219,6 +256,11 @@ async function joinRoom() {
       <Transition name="tray">
         <!-- AI 设置 -->
         <section v-if="selectedMode === 'ai'" key="ai-tray" class="tray tray-ai" aria-live="polite">
+          <button v-if="pausedGame" type="button" class="ai-resume-bar" @click="resumePaused">
+            <span class="arb-icon">⏸</span>
+            <span class="arb-text"><b>有一局暂离的人机对战</b><small>{{ pausedGame.label || '保留进度中' }} · 点击继续</small></span>
+            <span class="arb-go">继续 →</span>
+          </button>
           <div class="counter-block">
             <span class="tray-label">AI 对手人数</span>
             <div class="counter-row">
@@ -236,6 +278,24 @@ async function joinRoom() {
             <div class="counter-pips" aria-hidden="true">
               <i v-for="n in 3" :key="n" :class="{ on: n <= aiCount }"></i>
               <span>{{ aiCount + 1 }} 人桌</span>
+            </div>
+            <div class="diff-block">
+              <span class="tray-label">AI 难度</span>
+              <div class="diff-seg" role="group" aria-label="AI 难度">
+                <button
+                  v-for="d in AI_DIFFICULTIES"
+                  :key="d.id"
+                  type="button"
+                  class="diff-btn"
+                  :class="{ active: aiDifficulty === d.id }"
+                  :aria-pressed="aiDifficulty === d.id"
+                  @click="pickDifficulty(d.id)"
+                >
+                  <span class="diff-ico">{{ d.icon }}</span>
+                  <b>{{ d.name }}</b>
+                </button>
+              </div>
+              <small class="diff-desc">{{ activeDifficulty.icon }} {{ activeDifficulty.desc }}</small>
             </div>
           </div>
 
@@ -278,11 +338,8 @@ async function joinRoom() {
         <section v-else-if="selectedMode === 'online'" key="online-tray" class="tray tray-online" aria-live="polite">
           <div class="online-col">
             <span class="tray-label">我是房主</span>
-            <h3>开一间私人牌桌</h3>
-            <p>选好最大人数，创建后把 6 位房间码发给朋友。</p>
-            <div class="seg" role="group" aria-label="房间最大人数">
-              <button v-for="n in [2, 3, 4]" :key="n" type="button" :class="{ active: maxPlayers === n }" @click="maxPlayers = n; playSound('click')">{{ n }} 人</button>
-            </div>
+            <h3>开一间 4 人私人牌桌</h3>
+            <p>创建后把 6 位房间码发给朋友，或直接从好友列表邀请在线好友一起玩。</p>
             <button class="btn btn-coral online-main-btn" type="button" :disabled="creatingRoom" @click="createRoom">
               <span>{{ creatingRoom ? '正在摆桌…' : '创建房间' }}</span>
               <svg v-if="!creatingRoom" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
@@ -326,8 +383,6 @@ async function joinRoom() {
       </Transition>
 
       <p class="play-foot">
-        第一次玩？<button type="button" @click="openRules">先看 3 分钟规则</button>
-        <span>·</span>
         每日首次登录自动领 <b>200</b> 豆子
       </p>
     </main>
@@ -1002,6 +1057,28 @@ async function joinRoom() {
   gap: 24px;
 }
 
+.ai-resume-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(120, 215, 255, 0.42);
+  background: linear-gradient(120deg, rgba(34, 86, 132, 0.5), rgba(24, 42, 88, 0.6));
+  color: #eaf4ff;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.18s, transform 0.18s;
+}
+.ai-resume-bar:hover { border-color: #7ed8ff; transform: translateY(-1px); }
+.arb-icon { font-size: 20px; }
+.arb-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.arb-text b { font-size: 14px; }
+.arb-text small { font-size: 12px; color: #a8c4e4; }
+.arb-go { font-size: 13px; font-weight: 800; color: #ffd447; white-space: nowrap; }
+
 .tray-label {
   display: inline-block;
   font-family: var(--font-pixel);
@@ -1122,6 +1199,63 @@ async function joinRoom() {
   font-size: 14px;
   color: var(--muted-2);
   font-weight: 600;
+}
+
+.diff-block {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.14);
+}
+
+.diff-seg {
+  display: flex;
+  gap: 6px;
+}
+
+.diff-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--cream);
+  cursor: pointer;
+  transition: border-color 0.16s, background 0.16s, transform 0.16s;
+}
+
+.diff-btn:hover {
+  border-color: rgba(255, 212, 71, 0.5);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.diff-btn.active {
+  border-color: #ffd447;
+  background: linear-gradient(180deg, rgba(255, 212, 71, 0.26), rgba(255, 126, 179, 0.14));
+  box-shadow: 0 0 0 1px rgba(255, 212, 71, 0.35), 0 6px 14px rgba(0, 0, 0, 0.25);
+  transform: translateY(-1px);
+}
+
+.diff-ico {
+  font-size: 17px;
+  line-height: 1.1;
+}
+
+.diff-btn b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.diff-desc {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted-2);
 }
 
 .preview-block {
@@ -1291,35 +1425,6 @@ async function joinRoom() {
   font-size: 15px;
   line-height: 1.65;
   color: var(--muted);
-}
-
-.seg {
-  display: inline-flex;
-  gap: 4px;
-  margin-top: 12px;
-  padding: 4px;
-  border-radius: 13px;
-  background: rgba(6, 9, 26, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.seg button {
-  padding: 6px 16px;
-  border-radius: 9px;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 700;
-  transition: background 0.18s, color 0.18s;
-}
-
-.seg button:hover {
-  color: var(--cream);
-}
-
-.seg button.active {
-  background: var(--gold);
-  color: var(--ink);
-  box-shadow: 0 2px 0 #a33a1e;
 }
 
 .online-main-btn {
@@ -1517,11 +1622,6 @@ async function joinRoom() {
     line-height: 1.5;
   }
 
-  .seg {
-    margin-top: 9px;
-    padding: 3px;
-  }
-
   .online-main-btn {
     margin-top: 10px;
     padding: 9px 22px;
@@ -1620,6 +1720,14 @@ async function joinRoom() {
 
   .counter-row {
     justify-content: center;
+  }
+
+  .diff-block {
+    width: 100%;
+  }
+
+  .diff-desc {
+    text-align: center;
   }
 
   .preview-block {

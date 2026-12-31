@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import * as api from './api'
-import { playSound, setSoundEnabled } from './game/audio'
+import { playSound, setSoundEnabled, setMusicEnabled, setSpeechEnabled, setMusicSong } from './game/audio'
 
 function loadJSON(key, fallback) {
   try {
@@ -15,17 +15,48 @@ export const store = reactive({
   token: localStorage.getItem('f7_token') || '',
   user: null,
   soundOn: localStorage.getItem('f7_sound') !== 'off',
+  musicOn: localStorage.getItem('f7_music') !== 'off',
+  speechOn: localStorage.getItem('f7_speech') !== 'off',
   authOpen: false,
   authMessage: '',
   authResolve: null,
   rulesOpen: false,
   leaderboardOpen: false,
+  settingsOpen: false,
+  unreadChat: { total: 0, friends: {}, games: {} },
   lastGame: loadJSON('f7_last_game', null),
   toasts: [],
 })
 
 api.setAuthToken(store.token)
 setSoundEnabled(store.soundOn)
+setMusicEnabled(store.musicOn)
+setSpeechEnabled(store.speechOn)
+setMusicSong(localStorage.getItem('f7_music_song') || 'default')
+
+export function applyCosmetics(user) {
+  const eq = user?.equipped || {}
+  const card = eq.card || localStorage.getItem('f7_card_skin') || 'default'
+  const music = eq.music || localStorage.getItem('f7_music_song') || 'default'
+  const table = eq.table || localStorage.getItem('f7_table_skin') || 'default'
+  try {
+    document.documentElement.dataset.cardSkin = card
+    document.documentElement.dataset.tableSkin = table
+  } catch (err) { /* ignore */ }
+  setMusicSong(music)
+}
+
+export function saveEquipped(equipped) {
+  if (store.user) store.user.equipped = { ...(store.user.equipped || {}), ...equipped }
+  try {
+    if (equipped?.card) localStorage.setItem('f7_card_skin', equipped.card)
+    if (equipped?.music) localStorage.setItem('f7_music_song', equipped.music)
+    if (equipped?.table) localStorage.setItem('f7_table_skin', equipped.table)
+  } catch (err) { /* ignore */ }
+  applyCosmetics(store.user)
+}
+
+applyCosmetics(null)
 
 let toastSeq = 0
 
@@ -48,6 +79,7 @@ export function applySession(token, user) {
   store.user = user
   api.setAuthToken(token)
   localStorage.setItem('f7_token', token)
+  applyCosmetics(user)
 }
 
 export function clearLastGame() {
@@ -69,6 +101,7 @@ export function clearSessionLocal({ keepLastGame = false } = {}) {
   store.user = null
   store.authOpen = false
   store.authResolve = null
+  store.unreadChat = { total: 0, friends: {}, games: {} }
   api.setAuthToken('')
   localStorage.removeItem('f7_token')
   if (!keepLastGame) clearLastGame()
@@ -79,6 +112,7 @@ export async function initSession() {
   try {
     const data = await api.fetchMe()
     store.user = data.user
+    applyCosmetics(data.user)
   } catch (err) {
     if (err.status === 401) clearSessionLocal()
   }
@@ -123,6 +157,9 @@ export async function submitAuth({ nickname, pin }) {
   } else {
     toast(`欢迎回来，${data.user.nickname}！`, 'success')
   }
+  if (data.diamond_claimed && data.diamond_amount) {
+    toast(`今日登录任务 +${data.diamond_amount} 钻石已到账`, 'success', 3800)
+  }
   finishAuth(true)
   return data
 }
@@ -132,6 +169,7 @@ export async function refreshMe() {
   try {
     const data = await api.fetchMe()
     store.user = data.user
+    applyCosmetics(data.user)
     return data.user
   } catch (err) {
     if (err.status === 401) clearSessionLocal()
@@ -178,6 +216,7 @@ export async function updateProfile(patch) {
   try {
     const data = await api.updateProfile(patch)
     store.user = data.user
+    applyCosmetics(data.user)
     return data.user
   } catch (err) {
     if (err.status === 401) clearSessionLocal()
@@ -207,9 +246,35 @@ export function toggleSound() {
   if (store.soundOn) playSound('click')
 }
 
+export function toggleMusic() {
+  store.musicOn = !store.musicOn
+  setMusicEnabled(store.musicOn)
+  try {
+    localStorage.setItem('f7_music', store.musicOn ? 'on' : 'off')
+  } catch (err) {
+    /* ignore */
+  }
+  if (store.musicOn) playSound('click')
+}
+
+export function toggleSpeech() {
+  store.speechOn = !store.speechOn
+  setSpeechEnabled(store.speechOn)
+  try {
+    localStorage.setItem('f7_speech', store.speechOn ? 'on' : 'off')
+  } catch (err) {
+    /* ignore */
+  }
+  playSound('click')
+}
+
 export function syncBeans(viewer) {
-  if (viewer && typeof viewer.beans === 'number' && store.user) {
-    store.user.beans = viewer.beans
+  if (viewer && store.user) {
+    if (typeof viewer.beans === 'number') store.user.beans = viewer.beans
+    if (typeof viewer.diamonds === 'number') store.user.diamonds = viewer.diamonds
+    if (viewer.character_id) store.user.character_id = viewer.character_id
+    if (typeof viewer.calc_active === 'boolean') store.user.calc_active = viewer.calc_active
+    if (typeof viewer.calc_expires_at !== 'undefined') store.user.calc_expires_at = viewer.calc_expires_at
   }
 }
 

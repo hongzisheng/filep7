@@ -25,6 +25,10 @@ ACTIONS = ("FREEZE", "FLIP_THREE", "SECOND_CHANCE")
 MODIFIERS = ("+2", "+4", "+6", "+8", "+10", "X2")
 MODIFIER_VALUES = {"+2": 2, "+4": 4, "+6": 6, "+8": 8, "+10": 10, "X2": 0}
 
+# AI 难度：入门级（保守易犯傻）/ 熟练级（默认启发式）/ 大师级（更精细的风险与目标判断）
+AI_DIFFICULTY_IDS = ("beginner", "skilled", "master")
+DEFAULT_AI_DIFFICULTY = "skilled"
+
 CARD_TYPE = {}
 for _v in range(13):
     CARD_TYPE[f"N{_v}"] = "number"
@@ -90,13 +94,21 @@ class Flip7Game:
         if not (2 <= len(players) <= 4):
             raise GameError("游戏人数必须在 2 到 4 人之间")
         rng = rng or random.Random()
+        default_difficulty = (extras or {}).get("ai_difficulty") or DEFAULT_AI_DIFFICULTY
+        if default_difficulty not in AI_DIFFICULTY_IDS:
+            default_difficulty = DEFAULT_AI_DIFFICULTY
         normalized = []
         for i, p in enumerate(players):
+            is_ai = bool(p.get("is_ai", False))
+            diff = p.get("difficulty") if is_ai else None
+            if is_ai and diff not in AI_DIFFICULTY_IDS:
+                diff = default_difficulty
             normalized.append({
                 "id": p.get("id") or f"p{i}",
                 "seat": i,
                 "name": p["name"],
-                "is_ai": bool(p.get("is_ai", False)),
+                "is_ai": is_ai,
+                "difficulty": diff,
                 "user_id": p.get("user_id"),
                 "avatar": p.get("avatar") or ("🤖" if p.get("is_ai") else "🙂"),
                 "total": 0,
@@ -676,6 +688,10 @@ class Flip7Game:
         return acted
 
     # ------------------------------------------------------------------ AI
+    def _ai_difficulty(self, p: dict) -> str:
+        diff = p.get("difficulty") or self.extra.get("ai_difficulty") or DEFAULT_AI_DIFFICULTY
+        return diff if diff in AI_DIFFICULTY_IDS else DEFAULT_AI_DIFFICULTY
+
     def _ai_should_hit(self, idx: int) -> bool:
         p = self._p(idx)
         if not self.s["deck"]:
@@ -685,6 +701,35 @@ class Flip7Game:
             return True  # 只有修正卡，不会爆牌
         risk = self._bust_risk(idx)
         score = self.breakdown(p)["total"]
+        diff = self._ai_difficulty(p)
+
+        if diff == "beginner":
+            # 入门级：拿到两三张就急着停牌，也不懂得利用第二次机会
+            if p["second_chance"]:
+                return k < 3
+            if k <= 1:
+                return True
+            if k == 2:
+                return score < 8 and risk < 0.18
+            return False
+
+        if diff == "master":
+            # 大师级：按剩余牌堆的真实爆牌概率与当前分数做更精细的期望判断，
+            # 分数越高越珍惜已有筹码，分数偏低时更愿意搏一手
+            if p["second_chance"]:
+                return k < 7
+            if k <= 2:
+                return risk < 0.24 or score < 20
+            if k == 3:
+                return risk < 0.26 or (score < 16 and risk < 0.38)
+            if k == 4:
+                return risk < 0.22 or (score < 22 and risk < 0.32)
+            if k == 5:
+                return risk < 0.18 or (score < 20 and risk < 0.26)
+            # k >= 6：只差一张七连翻，+15 奖励使风险收益比更高
+            return risk < 20.0 / (score + 20.0)
+
+        # 熟练级（默认）：原有启发式
         if p["second_chance"]:
             # 有护盾：重复只会锁定当前分数，不会损失，继续翻总是更优
             return k < 7
@@ -701,15 +746,27 @@ class Flip7Game:
         return risk < 0.32 or (score < 15 and risk < 0.42)
 
     def _ai_choose_target(self, card: str, owner_idx: int, eligible: list[int]) -> int:
+        diff = self._ai_difficulty(self._p(owner_idx))
         if card == "SECOND_CHANCE":
             if owner_idx in eligible:
                 return owner_idx
             return min(eligible, key=lambda i: (len(self._p(i)["numbers"]), self.round_score(i), i))
         opponents = [i for i in eligible if i != owner_idx]
         pool = opponents or eligible
+        if diff == "beginner":
+            # 入门级：只会挑分数最低的对手，常常把控制牌浪费在无关紧要的人身上
+            return min(pool, key=lambda i: (self.round_score(i), len(self._p(i)["numbers"]), i))
         if card == "FREEZE":
             return max(pool, key=lambda i: (self.round_score(i), len(self._p(i)["numbers"]), -i))
         if card == "FLIP_THREE":
+            if diff == "master":
+                # 大师级：优先让高分且爆牌概率高的对手去翻三张（护盾会大幅降低其爆牌收益）
+                def threat(i: int) -> float:
+                    p = self._p(i)
+                    shield = 0.35 if p["second_chance"] else 1.0
+                    return round(self._bust_risk(i) * (self.round_score(i) + 12.0) * shield
+                                 + (1.0 if p["second_chance"] else 2.0) * len(p["numbers"]), 2)
+                return max(pool, key=lambda i: (threat(i), self.round_score(i), -i))
             return max(pool, key=lambda i: (
                 round(self._bust_risk(i) * 120, 2) + self.round_score(i) + 4 * len(self._p(i)["numbers"]), -i))
         return pool[0]

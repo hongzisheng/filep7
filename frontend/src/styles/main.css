@@ -58,7 +58,65 @@ body {
 
 #app {
   min-height: 100vh;
+  min-height: 100dvh;
   isolation: isolate;
+}
+
+/* iOS Safari：统一控件原生外观，避免按钮被系统压缩或点击时自动放大页面 */
+@supports (-webkit-touch-callout: none) {
+  button,
+  input,
+  select,
+  textarea {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    min-height: 44px;
+  }
+}
+
+.is-ios .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.is-ios .btn-sm {
+  min-height: 44px;
+}
+
+.is-ios input,
+.is-ios select,
+.is-ios textarea {
+  font-size: 16px;
+}
+
+/* 触屏设备统一最小点击热区，消除 iOS 与安卓按钮大小差异 */
+@media (pointer: coarse) {
+  .btn-sm,
+  .icon-btn,
+  .pf-back-btn,
+  .cp-close,
+  .cp-send {
+    min-height: 44px;
+  }
+
+  .icon-btn,
+  .cp-close {
+    min-width: 44px;
+  }
 }
 
 button,
@@ -247,9 +305,9 @@ ol {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
   color: var(--cream);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -264,8 +322,8 @@ ol {
 }
 
 .icon-btn svg {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
 
 /* ---------------------------------------------------------------- 通用表单 */

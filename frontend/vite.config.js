@@ -26,7 +26,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: 'dist',
-      emptyOutDir: true,
+      // 不整批清空 dist/assets，避免覆盖/删除大量历史构建产物；index.html 始终指向最新哈希资源
+      emptyOutDir: false,
     },
   }
 })

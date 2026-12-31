@@ -1,14 +1,20 @@
 <script setup>
 import { computed } from 'vue'
 import { getCard } from '../game/cards'
+import { store } from '../store'
 
 const props = defineProps({
   card: { type: String, default: 'N7' },
   size: { type: [Number, String], default: 84 },
   back: { type: Boolean, default: false },
+  skin: { type: String, default: '' },
 })
 
 const meta = computed(() => getCard(props.card))
+const skinKey = computed(() => {
+  const id = props.skin || store.user?.equipped?.card || 'default'
+  return id.startsWith('card_') ? id.slice(5) : 'default'
+})
 const cardStyle = computed(() => ({
   '--cw': typeof props.size === 'number' ? `${props.size}px` : props.size,
   '--accent': meta.value.accent || '#ffd447',
@@ -27,6 +33,7 @@ const pips = computed(() => {
     :class="[
       back ? 'is-back' : `is-${meta.type}`,
       !back && meta.theme ? `theme-${meta.theme}` : '',
+      skinKey !== 'default' ? `skin-${skinKey}` : '',
       { 'is-lucky': meta.code === 'N7' && !back },
     ]"
     :style="cardStyle"

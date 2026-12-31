@@ -28,9 +28,12 @@ const winners = computed(() => settlement.value.winners || [])
 const anyAiWinner = computed(() => winners.value.some((w) => w.is_ai))
 const viewerWon = computed(() => winners.value.some((w) => w.player_idx === props.viewerIdx))
 const viewerAward = computed(() => (settlement.value.awarded || []).find((a) => a.player_idx === props.viewerIdx) || null)
+const viewerRank = computed(() => (settlement.value.rank_changes || []).find((c) => c.player_idx === props.viewerIdx) || null)
 const viewerPlayer = computed(() => props.state.players?.[props.viewerIdx] || null)
 const winnerNames = computed(() => winners.value.map((w) => w.name).join('、'))
 const totalHumans = computed(() => (props.state.players || []).filter((p) => !p.is_ai).length)
+const hasAi = computed(() => (props.state.players || []).some((p) => p.is_ai))
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : '0')
 
 const headline = computed(() => {
   if (viewerWon.value) return winners.value.length > 1 ? '并列冠军，豆子平分！' : '你赢了！全场为你爆炸！'
@@ -40,12 +43,10 @@ const headline = computed(() => {
 })
 
 const subline = computed(() => {
-  if (viewerWon.value) {
-    if (viewerAward.value?.amount) return `冠军奖池到账 +${viewerAward.value.amount} 豆子，已存入你的账户。`
-    return '冠军荣誉已到账，下一局继续守住手气。'
-  }
-  if (anyAiWinner.value && totalHumans.value === 1) return '本局豆子被 AI 赢走啦。别急，再来一局通常就能翻盘。'
-  if (viewerPlayer.value) return `你以 ${viewerPlayer.value.total} 分结束本局，下一局把场子找回来。`
+  if (viewerAward.value?.forfeited) return '连续托管超过 3 次，本局豆子、胜点、胜场与好感度均不结算。'
+  if (hasAi.value) return '本局有 AI 参与，豆子与段位均不发生变化。'
+  if (viewerAward.value) return `豆子 ${signed(viewerAward.value.amount)}，胜点 ${viewerRank.value ? signed(viewerRank.value.gain) : '0'}，已结算。`
+  if (viewerPlayer.value) return `你以 ${viewerPlayer.value.total} 分结束本局。`
   return ''
 })
 
@@ -110,6 +111,20 @@ function hasAvatarImage(p) {
             </div>
             <h2 id="go-title">{{ headline }}</h2>
             <p class="go-sub">{{ subline }}</p>
+            <div v-if="viewerAward?.forfeited" class="go-forfeit-note">
+              ⚠️ 托管惩罚：连续 AI 托管超过 3 次操作，本局奖励作废
+            </div>
+            <div v-if="viewerRank" class="go-rank-strip" :class="{ promoted: viewerRank.promoted, won: viewerRank.won }">
+              <span class="grs-icon">🏅</span>
+              <span class="grs-copy">
+                <b>排位胜点 {{ signed(viewerRank.gain) }}</b>
+                <small v-if="viewerRank.promoted">晋级至 {{ viewerRank.after }}！</small>
+                <small v-else-if="viewerRank.demoted">降至 {{ viewerRank.after }}</small>
+                <small v-else-if="viewerRank.won">{{ viewerRank.streak }} 连胜</small>
+                <small v-else>连胜中断</small>
+              </span>
+              <span class="grs-tier">{{ viewerRank.after }}</span>
+            </div>
 
             <div class="go-winners">
               <div v-for="w in winners" :key="w.player_idx" class="go-winner">
@@ -126,23 +141,23 @@ function hasAvatarImage(p) {
 
             <div class="prize-strip">
               <div class="ps-item">
-                <span>本局奖池</span>
-                <b><i class="bean-ico">🫘</i>{{ settlement.prize_pool }}</b>
-                <small>100 × {{ (state.players?.length || 1) - 1 }} 位对手</small>
+                <span>结算方式</span>
+                <b>{{ hasAi ? '含 AI' : '纯真人' }}</b>
+                <small>{{ hasAi ? '豆子与段位不变' : '盈亏严格零和' }}</small>
               </div>
               <span class="ps-divider"></span>
               <div class="ps-item">
-                <span>每位赢家</span>
-                <b><i class="bean-ico">🫘</i>{{ settlement.prize_per_winner }}</b>
-                <small>{{ winners.length > 1 ? `并列 ${winners.length} 人平分` : '独享奖池' }}</small>
+                <span>发放总额</span>
+                <b><i class="bean-ico">🫘</i>{{ settlement.prize_pool }}</b>
+                <small>{{ hasAi ? '本局不发放' : '与扣分总额相等' }}</small>
               </div>
               <span class="ps-divider"></span>
-              <div class="ps-item highlight" :class="{ muted: !viewerAward }">
-                <span>我的到账</span>
-                <b><i class="bean-ico">🫘</i>{{ viewerAward ? `+${viewerAward.amount}` : '+0' }}</b>
-                <small v-if="viewerAward">已存入账户</small>
-                <small v-else-if="anyAiWinner">AI 获胜，不发放豆子</small>
-                <small v-else>本局没有豆子入账</small>
+              <div class="ps-item highlight" :class="{ muted: !viewerAward?.amount }">
+                <span>我的豆子</span>
+                <b><i class="bean-ico">🫘</i>{{ viewerAward ? signed(viewerAward.amount) : '0' }}</b>
+                <small v-if="viewerAward?.forfeited">托管超次，本局无奖励</small>
+                <small v-else-if="hasAi">AI 参与不计豆子</small>
+                <small v-else>已结算到账</small>
               </div>
             </div>
           </div>
@@ -173,10 +188,19 @@ function hasAvatarImage(p) {
                   <b>{{ p.total }}</b>
                   <small>总分</small>
                 </div>
-                <div class="gs-award" :class="{ yes: p.awarded, no: !p.awarded }">
-                  <template v-if="p.awarded">+{{ p.awarded.amount }} 🫘</template>
-                  <template v-else-if="p.isWinner && p.is_ai">AI 冠军</template>
-                  <template v-else>—</template>
+                <div class="gs-award" :class="{ yes: p.awarded?.amount > 0, neg: p.awarded?.amount < 0, no: p.awarded?.amount === 0 || !p.awarded }">
+                  <template v-if="p.awarded?.forfeited">
+                    <b>托管超次</b>
+                    <small>本局无奖励</small>
+                  </template>
+                  <template v-else-if="p.awarded && !hasAi">
+                    <b>{{ signed(p.awarded.amount) }} 🫘</b>
+                    <small v-if="settlement.rank_changes?.find((c) => c.player_idx === p.seat)">
+                      {{ signed(settlement.rank_changes.find((c) => c.player_idx === p.seat).gain) }} 胜点
+                    </small>
+                  </template>
+                  <template v-else-if="p.is_ai">AI 不计分</template>
+                  <template v-else>0 🫘</template>
                 </div>
               </div>
             </div>
@@ -330,6 +354,52 @@ function hasAvatarImage(p) {
   line-height: 1.65;
   color: #c6ceee;
   max-width: 540px;
+}
+
+.go-forfeit-note {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffc2c9;
+  background: rgba(255, 77, 94, 0.16);
+  border: 1px solid rgba(255, 130, 145, 0.45);
+}
+
+.go-rank-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  text-align: left;
+}
+
+.go-rank-strip.won {
+  background: linear-gradient(90deg, rgba(255, 212, 71, 0.16), rgba(255, 122, 84, 0.12));
+  border-color: rgba(255, 212, 71, 0.42);
+}
+
+.go-rank-strip.promoted {
+  box-shadow: 0 0 18px rgba(255, 212, 71, 0.35);
+}
+
+.grs-icon { font-size: 22px; }
+.grs-copy { display: flex; flex-direction: column; line-height: 1.25; }
+.grs-copy b { font-size: 15px; color: #ffe8a8; }
+.grs-copy small { font-size: 12px; color: #c6ceee; }
+.grs-tier {
+  padding: 4px 9px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff3c4;
+  background: rgba(255, 212, 71, 0.18);
+  border: 1px solid rgba(255, 212, 71, 0.34);
 }
 
 .go-winners {
@@ -674,6 +744,20 @@ function hasAvatarImage(p) {
   background: rgba(255, 255, 255, 0.045);
   color: var(--muted-2);
   font-weight: 600;
+}
+
+.gs-award.neg {
+  background: rgba(255, 77, 94, 0.12);
+  border: 1px solid rgba(255, 77, 94, 0.32);
+  color: #ff9aa5;
+}
+
+.gs-award small {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
 }
 
 .go-foot {

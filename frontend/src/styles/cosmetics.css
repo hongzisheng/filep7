@@ -1,0 +1,183 @@
+/* 紫阶牌面皮肤：由 FlipCard 的 skin-* 类控制，默认即为经典牌面 */
+html .flip-card.skin-spider.is-number {
+  background:
+    radial-gradient(circle at 50% 44%, #1f5a44 0%, #123c2f 55%, #0a241d 100%);
+  color: #f1e9d2;
+  border-color: #081a14;
+}
+html .flip-card.skin-spider.is-number::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0.09) 0deg 1deg, transparent 1deg 30deg),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 14px);
+  opacity: 0.7;
+  pointer-events: none;
+  z-index: 1;
+}
+html .flip-card.skin-spider.is-number .fc-band {
+  background: linear-gradient(90deg, #9e1f2e, #d63842 50%, #9e1f2e);
+  height: 8%;
+}
+html .flip-card.skin-spider.is-number .fc-big {
+  color: #ffe6a8;
+  -webkit-text-stroke-color: #3a0f17;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+html .flip-card.skin-spider.is-number .fc-corner,
+html .flip-card.skin-spider.is-number .fc-en { color: #e8f5e4; opacity: 0.92; }
+html .flip-card.skin-spider.is-number .fc-pips i { background: #e8535b; border-color: #0b241c; }
+html .flip-card.skin-spider::after { border-color: #d6b46a; }
+html .flip-card.skin-spider.is-back {
+  background: radial-gradient(circle at 50% 40%, #1e6348 0%, #0e3829 62%, #071e17 100%);
+  color: #ffe6a8;
+}
+html .flip-card.skin-spider.is-back .fc-back-pattern {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 230, 168, 0.16) 0deg 1.5deg, transparent 1.5deg 30deg),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 230, 168, 0.14) 0 1px, transparent 1px 12px);
+}
+html .flip-card.skin-spider.is-back .fc-back-frame { border-color: #d6b46a; }
+html .flip-card.skin-spider.is-action {
+  background: radial-gradient(circle at 50% 38%, #2c8762 0%, #134a38 65%, #09241c 100%);
+  color: #ffe6a8;
+}
+
+/* 暗夜哥特 */
+html .flip-card.skin-dark.is-number {
+  background: radial-gradient(circle at 50% 42%, #272234 0%, #151220 55%, #0a0812 100%);
+  color: #f3e3c6;
+  border-color: #05040a;
+}
+html .flip-card.skin-dark.is-number::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(45deg, rgba(255, 210, 120, 0.05) 0 1px, transparent 1px 10px);
+  pointer-events: none;
+  z-index: 1;
+}
+html .flip-card.skin-dark.is-number .fc-band {
+  background: linear-gradient(90deg, #5c1024, #a81d38 50%, #5c1024);
+}
+html .flip-card.skin-dark.is-number .fc-big {
+  color: #f6d78b;
+  -webkit-text-stroke-color: #3c0c1a;
+  text-shadow: 0 0 10px rgba(246, 215, 139, 0.35);
+}
+html .flip-card.skin-dark.is-number .fc-corner,
+html .flip-card.skin-dark.is-number .fc-en { color: #d9c5a3; }
+html .flip-card.skin-dark.is-number .fc-pips i { background: #b72643; border-color: #f6d78b; }
+html .flip-card.skin-dark::after { border-color: #caa35c; }
+html .flip-card.skin-dark.is-back {
+  background: radial-gradient(circle at 50% 36%, #3d1830 0%, #1b0d1c 60%, #08060d 100%);
+  color: #f3d48e;
+}
+html .flip-card.skin-dark.is-back .fc-back-pattern {
+  background: repeating-conic-gradient(from 15deg at 50% 35%, rgba(202, 163, 92, 0.13) 0deg 8deg, transparent 8deg 24deg);
+}
+html .flip-card.skin-dark.is-back .fc-back-frame { border-color: #caa35c; }
+
+/* 樱吹雪 */
+html .flip-card.skin-sakura.is-number {
+  background: radial-gradient(circle at 50% 40%, #fffafb 0%, #ffe5ef 55%, #ffc9de 100%);
+  color: #6b2545;
+}
+html .flip-card.skin-sakura.is-number::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 12% 7% at 18% 24%, rgba(255, 122, 173, 0.55) 0 60%, transparent 62%),
+    radial-gradient(ellipse 9% 5% at 82% 68%, rgba(255, 122, 173, 0.45) 0 60%, transparent 62%),
+    radial-gradient(ellipse 7% 4% at 72% 18%, rgba(255, 255, 255, 0.8) 0 60%, transparent 62%);
+  pointer-events: none;
+  z-index: 1;
+}
+html .flip-card.skin-sakura.is-number .fc-band {
+  background: linear-gradient(90deg, #f57eb0, #ffb3cf 50%, #f57eb0);
+}
+html .flip-card.skin-sakura.is-number .fc-big { -webkit-text-stroke-color: #6b2545; }
+html .flip-card.skin-sakura::after { border-color: #f48db9; }
+html .flip-card.skin-sakura.is-back {
+  background: radial-gradient(circle at 50% 36%, #ffb6d1 0%, #e55d9a 58%, #9a2e68 100%);
+  color: #fff5fa;
+}
+html .flip-card.skin-sakura.is-back .fc-back-pattern {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0 2px, transparent 2px 9px);
+}
+html .flip-card.skin-sakura.is-back .fc-back-frame { border-color: #fff1f7; }
+
+/* 霓虹电路 */
+html .flip-card.skin-cyber.is-number {
+  background: radial-gradient(circle at 50% 42%, #152b52 0%, #0b1636 58%, #050a1e 100%);
+  color: #9ff6ff;
+  border-color: #071026;
+}
+html .flip-card.skin-cyber.is-number::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgba(94, 231, 255, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 231, 255, 0.12) 1px, transparent 1px);
+  background-size: 14px 14px;
+  pointer-events: none;
+  z-index: 1;
+}
+html .flip-card.skin-cyber.is-number .fc-band {
+  background: linear-gradient(90deg, #00d9ff, #b44cff 50%, #00d9ff);
+  height: 7%;
+}
+html .flip-card.skin-cyber.is-number .fc-big {
+  color: #74f7ff;
+  -webkit-text-stroke-color: #100836;
+  text-shadow: 0 0 12px rgba(94, 231, 255, 0.75);
+}
+html .flip-card.skin-cyber.is-number .fc-corner,
+html .flip-card.skin-cyber.is-number .fc-en { color: #b7f7ff; }
+html .flip-card.skin-cyber.is-number .fc-pips i {
+  background: #ff66e0; border-color: #74f7ff; box-shadow: 0 0 6px #ff66e0;
+}
+html .flip-card.skin-cyber::after { border-color: #5ee7ff; box-shadow: 0 0 8px rgba(94, 231, 255, 0.45); }
+html .flip-card.skin-cyber.is-back {
+  background: radial-gradient(circle at 50% 36%, #36207a 0%, #141040 60%, #06071c 100%);
+  color: #74f7ff;
+}
+html .flip-card.skin-cyber.is-back .fc-back-frame { border-color: #74f7ff; }
+html .flip-card.skin-cyber.is-action {
+  background: radial-gradient(circle at 50% 38%, #3f258c 0%, #1a114f 65%, #080720 100%);
+  color: #aef9ff;
+}
+
+/* 鎏金典藏 */
+html .flip-card.skin-luxury.is-number {
+  background: radial-gradient(circle at 50% 40%, #fffdf1 0%, #faefd0 58%, #e7cd8b 100%);
+  color: #5a3a0e;
+}
+html .flip-card.skin-luxury.is-number::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(196, 148, 52, 0.1) 0deg 10deg, transparent 10deg 20deg);
+  pointer-events: none;
+  z-index: 1;
+}
+html .flip-card.skin-luxury.is-number .fc-band {
+  background: linear-gradient(90deg, #b8892d, #ffe28a 50%, #b8892d);
+}
+html .flip-card.skin-luxury.is-number .fc-big {
+  color: #b8872a;
+  -webkit-text-stroke-color: #4a2f08;
+  text-shadow: 0 2px 4px rgba(120, 82, 20, 0.25);
+}
+html .flip-card.skin-luxury.is-number .fc-corner,
+html .flip-card.skin-luxury.is-number .fc-en { color: #6d4c18; }
+html .flip-card.skin-luxury.is-number .fc-pips i { background: #c89737; border-color: #4a2f08; }
+html .flip-card.skin-luxury::after { border-color: #d4a64a; }
+html .flip-card.skin-luxury.is-back {
+  background: radial-gradient(circle at 50% 36%, #b9862c 0%, #7c4d16 58%, #3d2309 100%);
+  color: #fff4ce;
+}
+html .flip-card.skin-luxury.is-back .fc-back-frame { border-color: #ffe49c; }

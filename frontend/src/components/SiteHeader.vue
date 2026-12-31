@@ -66,15 +66,16 @@ onBeforeUnmount(() => {
       </span>
     </RouterLink>
 
-    <nav class="main-nav" aria-label="主导航">
-      <RouterLink to="/" exact-active-class="is-active">首页</RouterLink>
-      <RouterLink to="/play" active-class="is-active">牌桌</RouterLink>
-      <RouterLink v-if="store.user" to="/profile" active-class="is-active" class="nav-profile">个人中心</RouterLink>
-      <button type="button" @click="openRules">规则</button>
-    </nav>
-
     <div class="header-actions">
-      <button class="icon-btn hide-sm" type="button" aria-label="玩法规则" title="玩法规则" @click="openRules">
+      <template v-if="store.user">
+        <RouterLink class="icon-btn hide-sm" to="/tasks" title="每日任务 · 领取钻石" aria-label="每日任务" @click="playSound('click')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <path d="m8 9.5 1.8 1.8L13 8M8 15.5h8M14 11.3l1.8 1.8L18 10.4" />
+          </svg>
+        </RouterLink>
+      </template>
+      <button class="icon-btn" type="button" aria-label="玩法规则" title="玩法规则" @click="openRules">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" />
           <path d="M4 5.5v16M8 7.5h8M8 11h6" />
@@ -90,7 +91,7 @@ onBeforeUnmount(() => {
           <path d="m16 9.5 5 5m0-5-5 5" />
         </svg>
       </button>
-      <button class="icon-btn hide-xs" type="button" aria-label="豆子排行榜" title="豆子排行榜" @click="store.leaderboardOpen = true; playSound('click')">
+      <button class="icon-btn hide-xs" type="button" aria-label="排行榜" title="排行榜 · 豆子 / 段位" @click="store.leaderboardOpen = true; playSound('click')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
           <path d="M8 6H4.5v1.5A3 3 0 0 0 7.5 10.5M16 6h3.5v1.5a3 3 0 0 1-3 3M12 13v4M8.5 21h7M10 17h4" />
@@ -112,6 +113,13 @@ onBeforeUnmount(() => {
           </svg>
           <b>{{ store.user.beans }}</b>
         </div>
+        <RouterLink class="diamond-pill" to="/wish" title="我的钻石 · 去星辉祈愿" @click="playSound('click')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+            <path d="M6 3h12l4 6-10 12L2 9z" fill="currentColor" fill-opacity=".28" />
+            <path d="M2 9h20M6 3l4 6 2 12M18 3l-4 6-2 12" />
+          </svg>
+          <b>{{ store.user.diamonds ?? 0 }}</b>
+        </RouterLink>
         <div class="user-menu-wrap">
           <button class="user-chip" type="button" :aria-expanded="menuOpen" @click="onOpenMenu">
             <span class="user-avatar">
@@ -131,16 +139,22 @@ onBeforeUnmount(() => {
                 <div>
                   <strong>{{ store.user.nickname }}</strong>
                   <small>已入座 {{ store.user.games }} 局 · 夺冠 {{ store.user.wins }} 次</small>
+                  <small v-if="store.user.rank" class="um-rank">🏅 {{ store.user.rank.label }}</small>
                 </div>
               </div>
               <div class="um-beans">
                 <span>豆子余额</span>
                 <b>{{ store.user.beans }}</b>
               </div>
+              <div class="um-beans diamond">
+                <span>钻石余额</span>
+                <b>💎 {{ store.user.diamonds ?? 0 }}</b>
+              </div>
               <RouterLink class="um-action um-profile" to="/profile" @click="menuOpen = false; playSound('click')">个人中心</RouterLink>
+              <RouterLink class="um-action" to="/tasks" @click="menuOpen = false; playSound('click')">每日任务</RouterLink>
               <button v-if="!store.user.claimed_today" class="um-action gift" type="button" @click="onClaim">领取今日豆子 +200</button>
               <div v-else class="um-claimed">今日豆子已领取 ✓</div>
-              <button class="um-action" type="button" @click="menuOpen = false; store.leaderboardOpen = true">查看豆子榜</button>
+              <button class="um-action" type="button" @click="menuOpen = false; store.leaderboardOpen = true">查看排行榜</button>
               <button class="um-action danger" type="button" @click="onLogout">退出登录</button>
             </div>
           </Transition>
@@ -171,7 +185,10 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  padding: 16px clamp(16px, 3vw, 40px);
+  padding: calc(16px + env(safe-area-inset-top, 0px))
+    calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-right, 0px))
+    16px
+    calc(clamp(16px, 3vw, 40px) + env(safe-area-inset-left, 0px));
   background: linear-gradient(180deg, rgba(7, 10, 28, 0.86) 0%, rgba(7, 10, 28, 0.38) 62%, transparent 100%);
   pointer-events: none;
 }
@@ -191,9 +208,9 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding-top: 8px;
+  width: 50px;
+  height: 50px;
+  padding-top: 9px;
   border-radius: 13px;
   background: linear-gradient(160deg, #ff6a5e 0%, #e0314b 60%, #b02145 100%);
   border: 2px solid #17112d;
@@ -236,56 +253,30 @@ onBeforeUnmount(() => {
   color: var(--gold);
 }
 
-.main-nav {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 99px;
-  background: rgba(12, 17, 42, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(14px);
-}
-
-.main-nav a,
-.main-nav button {
-  padding: 7px 16px;
-  border-radius: 99px;
-  color: var(--muted);
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  transition: color 0.18s, background 0.18s;
-}
-
-.main-nav a:hover,
-.main-nav button:hover {
-  color: var(--cream);
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.main-nav a.is-active {
-  color: var(--ink);
-  background: var(--gold);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
-}
-
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
+}
+
+.header-actions .icon-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+
+.header-actions .icon-btn svg {
+  width: 24px;
+  height: 24px;
 }
 
 .beans-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 40px;
-  padding: 0 14px;
+  height: 46px;
+  padding: 0 15px;
   border-radius: 999px;
   background: rgba(255, 212, 71, 0.12);
   border: 1px solid rgba(255, 212, 71, 0.38);
@@ -312,13 +303,44 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
+.diamond-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: rgba(122, 214, 255, 0.13);
+  border: 1px solid rgba(122, 214, 255, 0.42);
+  color: #a9eaff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: transform 0.15s, filter 0.15s;
+}
+
+.diamond-pill:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+}
+
+.diamond-pill svg {
+  width: 18px;
+  height: 18px;
+}
+
+.diamond-pill b {
+  font-size: 19px;
+}
+
 .daily-gift {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 40px;
-  padding: 0 13px;
+  height: 46px;
+  padding: 0 14px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ffe46b, #ffb52e);
   border: 2px solid #2a1530;
@@ -356,8 +378,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 42px;
-  padding: 0 10px 0 5px;
+  height: 48px;
+  padding: 0 12px 0 6px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -376,8 +398,8 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   overflow: hidden;
   background: linear-gradient(150deg, #ff8a5c, #ff4d7a 55%, #a44bff);
@@ -461,6 +483,11 @@ onBeforeUnmount(() => {
   color: var(--muted);
 }
 
+.um-rank {
+  color: #ffe6a0 !important;
+  font-weight: 700;
+}
+
 .um-beans {
   display: flex;
   align-items: center;
@@ -479,6 +506,17 @@ onBeforeUnmount(() => {
   font-size: 24px;
   color: var(--gold);
   letter-spacing: 0.02em;
+}
+
+.um-beans.diamond {
+  margin: 0 0 10px;
+  background: rgba(122, 214, 255, 0.1);
+  border-color: rgba(122, 214, 255, 0.28);
+  color: #a9eaff;
+}
+
+.um-beans.diamond b {
+  color: #a9eaff;
 }
 
 .um-action {
@@ -521,15 +559,12 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-@media (max-width: 980px) {
-  .main-nav {
-    display: none;
-  }
-}
-
 @media (max-width: 720px) {
   .site-header {
-    padding: 10px 12px;
+    padding: calc(10px + env(safe-area-inset-top, 0px))
+      calc(12px + env(safe-area-inset-right, 0px))
+      10px
+      calc(12px + env(safe-area-inset-left, 0px));
     gap: 8px;
   }
 
@@ -538,21 +573,32 @@ onBeforeUnmount(() => {
   }
 
   .brand-text b {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .brand-mark {
-    width: 38px;
-    height: 38px;
-    font-size: 19px;
-    padding-top: 7px;
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+    padding-top: 8px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-actions .icon-btn {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
   }
 
   .hide-sm {
     display: none;
   }
 
-  .beans-pill.hint {
+  .beans-pill.hint,
+  .diamond-pill {
     display: none;
   }
 
@@ -566,33 +612,35 @@ onBeforeUnmount(() => {
   }
 
   .beans-pill {
-    height: 36px;
-    padding: 0 10px;
-    font-size: 15px;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 16px;
   }
 
   .beans-pill b {
-    font-size: 17px;
+    font-size: 19px;
   }
 
   .user-chip {
-    height: 38px;
+    height: 46px;
+    padding: 0 8px 0 5px;
   }
 
   .user-avatar {
-    width: 28px;
-    height: 28px;
-    font-size: 18px;
+    width: 36px;
+    height: 36px;
+    font-size: 21px;
   }
 
   .login-btn {
-    padding: 7px 12px;
-    font-size: 15px;
+    min-height: 44px;
+    padding: 9px 14px;
+    font-size: 16px;
   }
 
   .daily-gift {
-    height: 36px;
-    padding: 0 9px;
+    height: 44px;
+    padding: 0 11px;
   }
 }
 

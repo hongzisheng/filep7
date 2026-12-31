@@ -2,7 +2,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import SiteHeader from '../components/SiteHeader.vue'
+import CloseViewButton from '../components/CloseViewButton.vue'
 import FlipCard from '../components/FlipCard.vue'
+import RankBadge from '../components/RankBadge.vue'
 import { store, openAuth, claimDaily, doLogout, updateProfile, uploadAvatar, handleUnauthorized, toast } from '../store'
 import { avatarInfo } from '../game/cards'
 import { playSound } from '../game/audio'
@@ -28,6 +30,9 @@ const presets = ref(FALLBACK_PRESETS)
 const nicknameDraft = ref('')
 const nicknameBusy = ref(false)
 const nickError = ref('')
+const signatureDraft = ref('')
+const signatureBusy = ref(false)
+const signatureError = ref('')
 const genderBusy = ref('')
 const avatarBusy = ref('')
 const uploading = ref(false)
@@ -43,6 +48,16 @@ const nickDirty = computed(() => trimmedNick.value !== (store.user?.nickname || 
 const nickLengthOk = computed(() => trimmedNick.value.length >= 2 && trimmedNick.value.length <= 12)
 const nickHasSpace = computed(() => /\s/.test(trimmedNick.value))
 const canSaveNick = computed(() => nickDirty.value && nickLengthOk.value && !nickHasSpace.value && !nicknameBusy.value)
+const trimmedSig = computed(() => signatureDraft.value.trim())
+const sigDirty = computed(() => trimmedSig.value !== (store.user?.signature || ''))
+const sigLengthOk = computed(() => trimmedSig.value.length <= 60)
+const canSaveSignature = computed(() => sigDirty.value && sigLengthOk.value && !signatureBusy.value)
+const rankProgress = computed(() => {
+  const r = store.user?.rank
+  if (!r) return 0
+  if (r.next_points == null) return 100
+  return Math.max(0, Math.min(100, Math.round(r.lp / 100 * 100)))
+})
 const memberSince = computed(() => {
   const raw = store.user?.created_at
   if (!raw) return '—'
@@ -65,7 +80,9 @@ async function loadProfile() {
     stats.value = data.stats
     if (Array.isArray(data.avatar_presets) && data.avatar_presets.length) presets.value = data.avatar_presets
     nicknameDraft.value = data.user.nickname
+    signatureDraft.value = data.user.signature || ''
     nickError.value = ''
+    signatureError.value = ''
   } catch (err) {
     if (err.status === 401) handleUnauthorized()
     else loadError.value = err.message || '个人资料加载失败，请稍后再试'
@@ -88,6 +105,7 @@ watch(
       stats.value = null
       loadError.value = ''
       nicknameDraft.value = ''
+      signatureDraft.value = ''
     }
   },
 )
@@ -96,6 +114,13 @@ watch(
   () => store.user?.nickname,
   (name) => {
     if (name && !nickDirty.value) nicknameDraft.value = name
+  },
+)
+
+watch(
+  () => store.user?.signature,
+  (sig) => {
+    if (sig !== undefined && !sigDirty.value) signatureDraft.value = sig || ''
   },
 )
 
@@ -136,6 +161,30 @@ async function saveNickname() {
     }
   } finally {
     nicknameBusy.value = false
+  }
+}
+
+async function saveSignature() {
+  if (signatureBusy.value || !sigDirty.value) return
+  signatureError.value = ''
+  if (!sigLengthOk.value) {
+    signatureError.value = '个性签名最多 60 个字'
+    return
+  }
+  signatureBusy.value = true
+  playSound('click')
+  try {
+    const user = await updateProfile({ signature: trimmedSig.value })
+    signatureDraft.value = user.signature || ''
+    toast('个性签名已更新，好友可见', 'success')
+  } catch (err) {
+    if (err.status === 401) handleUnauthorized()
+    else {
+      signatureError.value = err.message || '签名保存失败，请稍后再试'
+      playSound('error')
+    }
+  } finally {
+    signatureBusy.value = false
   }
 }
 
@@ -314,10 +363,7 @@ function openLeaderboard() {
           <h1>个人中心</h1>
           <p>管理你的牌桌身份、头像和豆子账户。</p>
         </div>
-        <button class="btn btn-ink btn-sm pf-back-btn" type="button" @click="router.push('/')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
-          返回首页
-        </button>
+        <CloseViewButton />
       </div>
 
       <!-- 未登录 -->
@@ -361,6 +407,11 @@ function openLeaderboard() {
               <i></i>
               <span>{{ memberSince }} 入座</span>
             </p>
+            <p class="hero-signature">{{ store.user.signature || '点下方「个性签名」写一句牌桌宣言吧' }}</p>
+            <div class="hero-rank">
+              <RankBadge :rank="store.user.rank" :size="58" show-label show-lp />
+              <span v-if="store.user.rank_streak > 0" class="streak-chip">🔥 {{ store.user.rank_streak }} 连胜中</span>
+            </div>
             <div class="hero-tags">
               <span class="hero-tag gold">已玩 {{ store.user.games }} 局</span>
               <span class="hero-tag green">夺冠 {{ store.user.wins }} 次</span>
@@ -373,6 +424,11 @@ function openLeaderboard() {
               <span class="bean-ico" aria-hidden="true">🫘</span>
               <b>{{ store.user.beans }}</b>
             </div>
+            <RouterLink class="hero-diamond-btn" to="/wish" @click="playSound('click')">
+              <span aria-hidden="true">💎</span>
+              <b>{{ store.user.diamonds ?? 0 }}</b>
+              <small>钻石 · 去祈愿</small>
+            </RouterLink>
             <button
               v-if="!store.user.claimed_today"
               class="hero-claim-btn"
@@ -472,6 +528,29 @@ function openLeaderboard() {
             </div>
 
             <div class="edit-block">
+              <label class="block-title" for="profile-signature">个性签名</label>
+              <p class="block-hint">好友列表与好友申请中可见，最多 60 个字。</p>
+              <form class="nick-form" novalidate @submit.prevent="saveSignature">
+                <div class="nick-input-wrap">
+                  <input
+                    id="profile-signature"
+                    v-model="signatureDraft"
+                    class="text-input nick-input"
+                    type="text"
+                    maxlength="60"
+                    placeholder="写一句你的牌桌宣言…"
+                    :disabled="signatureBusy"
+                  />
+                  <span class="nick-count" :class="{ over: !sigLengthOk }">{{ trimmedSig.length }}/60</span>
+                </div>
+                <button class="btn btn-sm btn-primary save-nick-btn" type="submit" :disabled="!canSaveSignature">
+                  {{ signatureBusy ? '保存中…' : '保存签名' }}
+                </button>
+              </form>
+              <p v-if="signatureError" class="inline-error" role="alert">{{ signatureError }}</p>
+            </div>
+
+            <div class="edit-block">
               <span class="block-title">性别</span>
               <p class="block-hint">点击即可保存，仅用于展示你的个人资料。</p>
               <div class="gender-options" role="group" aria-label="性别">
@@ -561,6 +640,29 @@ function openLeaderboard() {
               </div>
             </section>
 
+            <section class="panel ranked-panel">
+              <header class="panel-head">
+                <div>
+                  <span class="pf-kicker">RANKED · 排位</span>
+                  <h3>段位与胜点</h3>
+                </div>
+                <span class="panel-emoji" aria-hidden="true">🏅</span>
+              </header>
+              <div class="ranked-hero">
+                <RankBadge :rank="store.user.rank" :size="78" show-label show-lp />
+                <span v-if="store.user.rank_streak > 0" class="streak-chip">🔥 {{ store.user.rank_streak }} 连胜</span>
+              </div>
+              <div class="lp-track" :title="`当前段位进度 ${rankProgress}%`">
+                <i :style="{ width: rankProgress + '%' }"></i>
+              </div>
+              <div class="ranked-metrics">
+                <div><b>{{ store.user.ranked_wins ?? 0 }}</b><small>排位胜场</small></div>
+                <div><b>{{ store.user.ranked_games ?? 0 }}</b><small>排位场次</small></div>
+                <div><b>{{ store.user.rank_streak ?? 0 }}</b><small>当前连胜</small></div>
+              </div>
+              <p class="account-tip">真人房至少 2 位真人入座时计入排位：获胜 +25 胜点，连胜额外 +5 / +10 / +15 / +20，失败不掉胜点。段位：黑铁 → 青铜 → 白银 → 黄金 → 铂金 → 钻石 → 大师 → 宗师 → 王者。</p>
+            </section>
+
             <section class="panel misc-panel">
               <div class="misc-row">
                 <div>
@@ -576,1061 +678,3 @@ function openLeaderboard() {
     </main>
   </div>
 </template>
-
-<style scoped>
-.profile-view {
-  position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
-  overflow: clip;
-  background: #080b20;
-  color: var(--cream);
-}
-
-.profile-bg {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.pb-glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.55;
-}
-
-.pb-g1 {
-  width: 560px;
-  height: 560px;
-  left: -160px;
-  top: -180px;
-  background: radial-gradient(circle, rgba(123, 92, 255, 0.55), transparent 68%);
-}
-
-.pb-g2 {
-  width: 620px;
-  height: 620px;
-  right: -200px;
-  top: 120px;
-  background: radial-gradient(circle, rgba(255, 77, 94, 0.35), transparent 68%);
-}
-
-.pb-grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: linear-gradient(180deg, black, transparent 80%);
-}
-
-.pb-card {
-  position: absolute;
-  opacity: 0.5;
-  filter: saturate(0.85);
-  animation: floatY 6.5s ease-in-out infinite;
-}
-
-.pb-card-1 {
-  left: 3%;
-  top: 34%;
-  transform: rotate(-14deg);
-}
-
-.pb-card-2 {
-  right: 3%;
-  top: 20%;
-  transform: rotate(12deg);
-  animation-delay: -2.2s;
-}
-
-.pb-card-3 {
-  right: 6%;
-  bottom: 6%;
-  transform: rotate(-7deg);
-  animation-delay: -4s;
-}
-
-.profile-main {
-  position: relative;
-  z-index: 1;
-  width: min(100% - 40px, 1160px);
-  margin: 0 auto;
-  padding: 108px 0 56px;
-}
-
-.profile-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 22px;
-  animation: fadeUp 0.45s var(--ease-out);
-}
-
-.pf-kicker {
-  display: block;
-  font-family: var(--font-pixel);
-  font-size: 13px;
-  letter-spacing: 0.16em;
-  color: var(--gold);
-}
-
-.profile-heading h1 {
-  margin-top: 8px;
-  font-family: var(--font-cn);
-  font-size: clamp(30px, 4vw, 42px);
-  line-height: 1.1;
-  letter-spacing: 0.03em;
-  color: var(--cream);
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.32);
-}
-
-.profile-heading p {
-  margin-top: 8px;
-  font-size: 17px;
-  color: var(--muted);
-}
-
-.pf-back-btn svg {
-  width: 17px;
-  height: 17px;
-}
-
-/* ---------------------------------------------------------------- 未登录 */
-.guest-card {
-  display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
-  overflow: hidden;
-  border-radius: 28px;
-  background:
-    radial-gradient(90% 80% at 100% 0%, rgba(255, 212, 71, 0.12), transparent 55%),
-    linear-gradient(180deg, #18214c 0%, #0e1434 100%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
-  animation: popIn 0.4s var(--ease-pop);
-}
-
-.guest-art {
-  position: relative;
-  min-height: 360px;
-  overflow: hidden;
-  background:
-    radial-gradient(80% 60% at 30% 20%, rgba(255, 196, 71, 0.32), transparent 60%),
-    radial-gradient(80% 70% at 90% 100%, rgba(255, 77, 94, 0.42), transparent 65%),
-    linear-gradient(155deg, #3c1a58 0%, #6b1c4f 52%, #a4283f 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.guest-art::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1.4px);
-  background-size: 16px 16px;
-  opacity: 0.5;
-}
-
-.guest-art-card {
-  position: absolute;
-  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.4));
-  animation: floatY 4.8s ease-in-out infinite;
-}
-
-.guest-art-card.c1 {
-  left: 10%;
-  top: 16%;
-  transform: rotate(-16deg);
-}
-
-.guest-art-card.c2 {
-  left: 34%;
-  top: 36%;
-  z-index: 2;
-  transform: rotate(4deg);
-  animation-delay: -1.6s;
-}
-
-.guest-art-card.c3 {
-  right: 8%;
-  top: 14%;
-  transform: rotate(14deg);
-  animation-delay: -3s;
-}
-
-.guest-copy {
-  padding: 42px 44px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-}
-
-.guest-copy h2 {
-  margin-top: 10px;
-  font-family: var(--font-cn);
-  font-size: clamp(26px, 3vw, 34px);
-  color: var(--cream);
-}
-
-.guest-copy p {
-  margin-top: 10px;
-  max-width: 480px;
-  font-size: 17px;
-  line-height: 1.7;
-  color: var(--muted);
-}
-
-.guest-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.guest-list li {
-  position: relative;
-  padding-left: 18px;
-  font-size: 16px;
-  color: #e6def8;
-}
-
-.guest-list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 0 3px rgba(255, 212, 71, 0.18);
-}
-
-.guest-login-btn {
-  margin-top: 24px;
-}
-
-/* ---------------------------------------------------------------- 顶部资料卡 */
-.hero-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  overflow: hidden;
-  padding: 24px 28px;
-  border-radius: 26px;
-  background:
-    radial-gradient(90% 160% at 100% 0%, rgba(123, 92, 255, 0.38), transparent 52%),
-    radial-gradient(70% 140% at 0% 100%, rgba(255, 77, 94, 0.24), transparent 58%),
-    linear-gradient(150deg, #1d2a5f 0%, #121a40 58%, #0d1330 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  animation: fadeUp 0.4s var(--ease-out);
-}
-
-.hero-deco {
-  position: absolute;
-  right: -70px;
-  top: -110px;
-  width: 320px;
-  height: 320px;
-  border-radius: 50%;
-  border: 38px solid rgba(255, 212, 71, 0.08);
-  pointer-events: none;
-}
-
-.hero-avatar-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.hero-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 108px;
-  height: 108px;
-  border-radius: 50%;
-  overflow: hidden;
-  background: linear-gradient(150deg, #ff8a5c, #ff4d7a 55%, #a44bff);
-  border: 4px solid rgba(255, 255, 255, 0.32);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.38), 0 0 0 6px rgba(255, 212, 71, 0.12);
-  color: #fff;
-  font-family: var(--font-cn);
-  font-size: 54px;
-  line-height: 1;
-}
-
-.hero-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.hero-avatar-badge {
-  position: absolute;
-  left: 50%;
-  bottom: -10px;
-  transform: translateX(-50%);
-  padding: 2px 10px;
-  border-radius: 99px;
-  background: linear-gradient(180deg, #ffe46b, #ffb52e);
-  border: 2px solid #2a1530;
-  color: #2a1530;
-  font-size: 14px;
-  font-weight: 800;
-  white-space: nowrap;
-  box-shadow: 0 3px 0 #a33a1e;
-}
-
-.hero-id {
-  flex: 1;
-  min-width: 0;
-}
-
-.hero-name-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.hero-name-row h2 {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-cn);
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 1.2;
-  color: var(--cream);
-}
-
-.hero-gender {
-  padding: 2px 10px;
-  border-radius: 99px;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.hero-gender.g-male {
-  background: rgba(69, 214, 255, 0.16);
-  border: 1px solid rgba(69, 214, 255, 0.44);
-  color: #b6f0ff;
-}
-
-.hero-gender.g-female {
-  background: rgba(255, 79, 163, 0.18);
-  border: 1px solid rgba(255, 79, 163, 0.46);
-  color: #ffc0df;
-}
-
-.hero-gender.g-secret {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: var(--muted);
-}
-
-.hero-gender.g-none {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px dashed rgba(255, 255, 255, 0.24);
-  color: var(--muted-2);
-}
-
-.hero-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 15px;
-  color: var(--muted);
-}
-
-.hero-meta i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--muted-2);
-}
-
-.hero-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 12px;
-}
-
-.hero-tag {
-  padding: 3px 10px;
-  border-radius: 99px;
-  font-size: 14px;
-  font-weight: 800;
-  line-height: 1.5;
-}
-
-.hero-tag.gold {
-  background: rgba(255, 212, 71, 0.14);
-  border: 1px solid rgba(255, 212, 71, 0.34);
-  color: #ffe6a0;
-}
-
-.hero-tag.green {
-  background: rgba(53, 208, 127, 0.14);
-  border: 1px solid rgba(53, 208, 127, 0.34);
-  color: #9ff0c3;
-}
-
-.hero-tag.cyan {
-  background: rgba(69, 214, 255, 0.13);
-  border: 1px solid rgba(69, 214, 255, 0.34);
-  color: #aeeeff;
-}
-
-.hero-beans {
-  position: relative;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  padding-left: 22px;
-  border-left: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.hb-label {
-  font-size: 14px;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-
-.hb-value {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.hb-value .bean-ico {
-  font-size: 31px;
-  line-height: 1;
-}
-
-.hb-value b {
-  font-family: var(--font-heavy);
-  font-size: clamp(32px, 4vw, 42px);
-  line-height: 1;
-  font-weight: 400;
-  color: var(--gold);
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-claim-btn {
-  padding: 7px 14px;
-  border-radius: 11px;
-  background: linear-gradient(180deg, #ffe46b, #ffb52e);
-  border: 2px solid #2a1530;
-  color: #2a1530;
-  font-size: 15px;
-  font-weight: 800;
-  box-shadow: 0 3px 0 #a33a1e;
-  transition: transform 0.14s, filter 0.14s;
-}
-
-.hero-claim-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  filter: brightness(1.05);
-}
-
-.hero-claim-btn:disabled {
-  opacity: 0.6;
-}
-
-.hero-claimed {
-  padding: 6px 12px;
-  border-radius: 11px;
-  background: rgba(53, 208, 127, 0.12);
-  border: 1px solid rgba(53, 208, 127, 0.32);
-  color: #9ff0c3;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.load-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: rgba(255, 77, 94, 0.12);
-  border: 1px solid rgba(255, 77, 94, 0.36);
-  color: #ffb3ba;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-/* ---------------------------------------------------------------- 面板 */
-.profile-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
-  gap: 20px;
-  margin-top: 20px;
-  align-items: start;
-}
-
-.panel {
-  padding: 24px 26px;
-  border-radius: 24px;
-  background: linear-gradient(175deg, rgba(26, 36, 82, 0.94) 0%, rgba(13, 19, 46, 0.96) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.13);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  animation: fadeUp 0.45s var(--ease-out) both;
-}
-
-.edit-panel {
-  animation-delay: 0.05s;
-}
-
-.side-col {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.side-col .panel:nth-child(1) {
-  animation-delay: 0.1s;
-}
-
-.side-col .panel:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.side-col .panel:nth-child(3) {
-  animation-delay: 0.2s;
-}
-
-.panel-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.panel-head h3 {
-  margin-top: 6px;
-  font-family: var(--font-cn);
-  font-size: 26px;
-  line-height: 1.2;
-  color: var(--cream);
-  letter-spacing: 0.02em;
-}
-
-.panel-emoji {
-  font-size: 33px;
-  line-height: 1;
-}
-
-.saving-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.saving-tag .spinner {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.2);
-  border-top-color: var(--gold);
-  animation: spinSlow 0.7s linear infinite;
-}
-
-.edit-block {
-  padding: 18px 0 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.edit-block:first-of-type {
-  border-top: 0;
-  padding-top: 2px;
-}
-
-.block-title {
-  display: block;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: var(--cream);
-}
-
-.block-hint {
-  margin-top: 6px;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.preset-grid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.preset-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  font-size: 26px;
-  line-height: 1;
-  transition: transform 0.15s var(--ease-pop), border-color 0.16s, background 0.16s, box-shadow 0.16s;
-}
-
-.preset-btn:hover:not(:disabled) {
-  transform: translateY(-2px) scale(1.05);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 212, 71, 0.5);
-}
-
-.preset-btn.active {
-  background: rgba(255, 212, 71, 0.18);
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(255, 212, 71, 0.16), 0 5px 12px rgba(0, 0, 0, 0.28);
-  transform: translateY(-1px) scale(1.04);
-}
-
-.preset-btn.busy {
-  opacity: 0.55;
-}
-
-.preset-btn:disabled {
-  cursor: not-allowed;
-}
-
-.avatar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.avatar-actions .btn svg {
-  width: 17px;
-  height: 17px;
-}
-
-.avatar-tip {
-  margin-top: 10px;
-  font-size: 14px;
-  color: var(--muted-2);
-}
-
-.nick-form {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.nick-input-wrap {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-.nick-input {
-  padding-right: 58px;
-  font-size: 19px;
-}
-
-.nick-count {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 14px;
-  color: var(--muted-2);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.nick-count.over {
-  color: #ff9aa6;
-}
-
-.save-nick-btn {
-  flex-shrink: 0;
-}
-
-.inline-error {
-  margin-top: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #ffb3ba;
-}
-
-.gender-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.gender-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 11px 10px;
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 2px solid rgba(255, 255, 255, 0.11);
-  color: var(--muted);
-  font-size: 17px;
-  font-weight: 700;
-  transition: all 0.16s;
-}
-
-.gender-btn:hover:not(:disabled) {
-  color: var(--cream);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 212, 71, 0.42);
-}
-
-.gender-btn.active {
-  background: rgba(255, 212, 71, 0.16);
-  border-color: var(--gold);
-  color: #ffe6a0;
-  box-shadow: 0 0 0 3px rgba(255, 212, 71, 0.12);
-}
-
-.gender-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.gender-symbol {
-  font-size: 19px;
-  line-height: 1;
-}
-
-/* ---------------------------------------------------------------- 右栏 */
-.bean-balance {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 16px 18px;
-  border-radius: 16px;
-  background:
-    radial-gradient(100% 140% at 100% 0%, rgba(255, 212, 71, 0.2), transparent 60%),
-    rgba(255, 212, 71, 0.07);
-  border: 1px solid rgba(255, 212, 71, 0.3);
-}
-
-.bean-balance span {
-  font-size: 15px;
-  color: #ffe6a0;
-  letter-spacing: 0.05em;
-}
-
-.bean-balance b {
-  font-family: var(--font-heavy);
-  font-size: 47px;
-  font-weight: 400;
-  line-height: 1;
-  color: var(--gold);
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-}
-
-.bean-balance small {
-  font-size: 15px;
-  color: #ffdf8d;
-}
-
-.bean-claim-btn {
-  margin-top: 14px;
-}
-
-.claimed-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 11px 14px;
-  border-radius: 14px;
-  background: rgba(53, 208, 127, 0.1);
-  border: 1px solid rgba(53, 208, 127, 0.32);
-  color: #9ff0c3;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.claimed-box svg {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-
-.account-tip {
-  margin-top: 12px;
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--muted-2);
-}
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.stat-tile {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 13px 14px;
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.stat-tile.rank {
-  background:
-    radial-gradient(110% 130% at 100% 0%, rgba(69, 214, 255, 0.16), transparent 62%),
-    rgba(255, 255, 255, 0.045);
-  border-color: rgba(69, 214, 255, 0.26);
-}
-
-.stat-label {
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.stat-tile b {
-  font-family: var(--font-heavy);
-  font-size: 31px;
-  font-weight: 400;
-  line-height: 1.15;
-  color: var(--cream);
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-tile.rank b {
-  color: #9feaff;
-}
-
-.stat-tile b em {
-  font-style: normal;
-  font-family: var(--font-body);
-  font-size: 15px;
-  color: var(--muted);
-  margin-left: 2px;
-}
-
-.stat-tile small {
-  font-size: 15px;
-  color: var(--muted-2);
-}
-
-.side-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.side-actions .btn {
-  flex: 1 1 120px;
-}
-
-.misc-panel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 18px 22px;
-}
-
-.misc-row b {
-  display: block;
-  font-size: 16px;
-  color: var(--cream);
-}
-
-.misc-row small {
-  display: block;
-  margin-top: 3px;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--muted-2);
-}
-
-.logout-btn {
-  flex-shrink: 0;
-}
-
-@media (max-width: 980px) {
-  .profile-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pb-card {
-    display: none;
-  }
-}
-
-@media (max-width: 760px) {
-  .profile-main {
-    width: min(100% - 24px, 1160px);
-    padding: 84px 0 40px;
-  }
-
-  .profile-heading {
-    align-items: flex-start;
-    margin-bottom: 16px;
-  }
-
-  .pf-back-btn {
-    padding: 7px 10px;
-    font-size: 15px;
-  }
-
-  .guest-card {
-    grid-template-columns: 1fr;
-  }
-
-  .guest-art {
-    min-height: 170px;
-    border-right: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  }
-
-  .guest-art-card.c1 {
-    left: 8%;
-    top: 18%;
-    transform: rotate(-16deg) scale(0.78);
-  }
-
-  .guest-art-card.c2 {
-    left: 34%;
-    top: 22%;
-    transform: rotate(4deg) scale(0.82);
-  }
-
-  .guest-art-card.c3 {
-    right: 8%;
-    top: 16%;
-    transform: rotate(14deg) scale(0.78);
-  }
-
-  .guest-copy {
-    padding: 24px 20px 26px;
-  }
-
-  .guest-list {
-    display: none;
-  }
-
-  .hero-card {
-    flex-wrap: wrap;
-    gap: 16px;
-    padding: 20px 18px;
-  }
-
-  .hero-avatar {
-    width: 84px;
-    height: 84px;
-    font-size: 42px;
-  }
-
-  .hero-name-row h2 {
-    font-size: 28px;
-  }
-
-  .hero-beans {
-    flex: 1 1 100%;
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 14px 0 0;
-    border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-  }
-
-  .hb-label {
-    flex: 1 1 100%;
-  }
-
-  .panel {
-    padding: 18px 16px;
-    border-radius: 20px;
-  }
-
-  .preset-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 7px;
-  }
-
-  .preset-btn {
-    font-size: 25px;
-    border-radius: 12px;
-  }
-
-  .nick-form {
-    flex-wrap: wrap;
-  }
-
-  .save-nick-btn {
-    flex: 1 1 100%;
-  }
-
-  .misc-panel {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .logout-btn {
-    align-self: flex-start;
-  }
-}
-
-@media (max-width: 420px) {
-  .profile-heading p {
-    display: none;
-  }
-
-  .preset-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .preset-btn {
-    font-size: 22px;
-  }
-
-  .hero-avatar-wrap {
-    flex: 0 0 auto;
-  }
-}
-</style>

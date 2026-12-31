@@ -1,10 +1,11 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import SiteHeader from '../components/SiteHeader.vue'
 import FlipCard from '../components/FlipCard.vue'
 import { store } from '../store'
 import { playSound } from '../game/audio'
+import * as api from '../api'
 
 const router = useRouter()
 const homeEl = ref(null)
@@ -26,7 +27,20 @@ const stars = [
   { x: '13%', y: '40%', t: '4.1s', d: '-3.6s', s: '2px', c: '#ffd447' },
 ]
 
+const pausedGame = ref(null)
+
+onMounted(async () => {
+  if (!store.token) return
+  try {
+    const data = await api.fetchResumableGame()
+    if (data?.game?.id) pausedGame.value = data.game
+  } catch (err) {
+    /* 网络异常时回退到本地上次牌局 */
+  }
+})
+
 const continueGame = computed(() => {
+  if (pausedGame.value?.id) return pausedGame.value
   const g = store.lastGame
   if (!g || !g.id) return null
   return g
@@ -52,14 +66,12 @@ function onStart() {
   playSound('click')
 }
 
-function openRules() {
-  playSound('click')
-  store.rulesOpen = true
-}
-
 function onContinue() {
   playSound('click')
-  if (continueGame.value) router.push(`/game/${continueGame.value.id}`)
+  if (continueGame.value) {
+    pausedGame.value = null
+    router.push(`/game/${continueGame.value.id}`)
+  }
 }
 </script>
 
@@ -151,10 +163,6 @@ function onContinue() {
           <span>开始游戏</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </RouterLink>
-        <button class="btn btn-lg btn-ghost rules-btn" type="button" @click="openRules">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z" /><path d="M4 5.5v16M8 7.5h8M8 11h6" /></svg>
-          玩法规则
-        </button>
       </div>
 
       <div class="hero-sub">
@@ -174,16 +182,6 @@ function onContinue() {
         <span class="arr">→</span>
       </button>
     </main>
-
-    <footer class="home-foot" aria-hidden="true">
-      <div class="foot-item"><b>94</b><span>张牌 · 不洗回</span></div>
-      <i class="foot-sep"></i>
-      <div class="foot-item"><b>7</b><span>张不同数字 · +15 分</span></div>
-      <i class="foot-sep"></i>
-      <div class="foot-item"><b>×2</b><span>只翻倍基础数字</span></div>
-      <i class="foot-sep"></i>
-      <div class="foot-item"><b>+200</b><span>每日登录豆子</span></div>
-    </footer>
   </div>
 </template>
 
@@ -995,45 +993,6 @@ function onContinue() {
   animation: pulseSoft 1.6s ease-in-out infinite;
 }
 
-/* ---------------------------------------------------------------- 底部数据 */
-.home-foot {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  z-index: 6;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: clamp(12px, 2.4vw, 30px);
-  white-space: nowrap;
-}
-
-.foot-item {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.foot-item b {
-  font-family: var(--font-heavy);
-  font-size: 24px;
-  font-weight: 400;
-  color: rgba(255, 214, 100, 0.9);
-  letter-spacing: 0.01em;
-}
-
-.foot-item span {
-  font-size: 14px;
-  color: rgba(190, 199, 231, 0.72);
-  letter-spacing: 0.04em;
-}
-
-.foot-sep {
-  width: 1px;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.16);
-}
-
 /* ---------------------------------------------------------------- 响应式 */
 @media (max-width: 1180px) {
   .fan-layer {
@@ -1077,10 +1036,6 @@ function onContinue() {
 
   .hero-sub {
     margin-top: 14px;
-  }
-
-  .home-foot {
-    bottom: 12px;
   }
 }
 
@@ -1199,26 +1154,6 @@ function onContinue() {
   .start-btn,
   .rules-btn {
     width: 100%;
-  }
-
-  .home-foot {
-    position: relative;
-    left: auto;
-    bottom: auto;
-    transform: none;
-    margin-top: 42px;
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 8px;
-    white-space: normal;
-  }
-
-  .foot-sep {
-    display: none;
-  }
-
-  .foot-item:nth-child(n + 3) {
-    display: none;
   }
 }
 

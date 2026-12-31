@@ -465,3 +465,58 @@ def test_freeze_stacks_on_same_target():
     g.human_stay(2)
     assert g.s["phase"] == "round_over"
     assert [p["total"] for p in g.s["players"]] == [1, 6, 8]
+
+
+def test_ai_difficulty_changes_decisions():
+    """三种难度在同一局面下应给出一致的强弱梯度：入门保守、熟练均衡、大师精算。"""
+    g = make_game(["N1", "N2", "N3"], n=2, ai_flags=[True, False], filler=0)
+    g.s["players"][1]["is_ai"] = True
+    p = g._p(0)
+    # 局面 A：3 张低风险小牌（1+2+3=6），入门级直接停牌，熟练/大师继续翻
+    p["numbers"] = [1, 2, 3]
+    g.s["deck"] = ["N1", "N2", "N3"] + ["+2"] * 47
+    p["difficulty"] = "beginner"
+    assert g._ai_should_hit(0) is False
+    p["difficulty"] = "skilled"
+    assert g._ai_should_hit(0) is True
+    p["difficulty"] = "master"
+    assert g._ai_should_hit(0) is True
+    # 未标注难度的旧局回退到引擎 extra / 默认熟练级
+    del p["difficulty"]
+    g.extra["ai_difficulty"] = "beginner"
+    assert g._ai_should_hit(0) is False
+    g.extra.pop("ai_difficulty")
+    assert g._ai_should_hit(0) is True
+
+    # 局面 B：4 张牌已有 32 分，真实爆牌概率 0.24 → 熟练级贪心继续，大师级见好就收
+    p["numbers"] = [10, 11, 5, 6]
+    p["modifiers"] = []
+    g.s["deck"] = ["N10"] * 10 + ["N11"] * 2 + ["+2"] * 38  # 12/50 = 0.24
+    p["difficulty"] = "skilled"
+    assert g._ai_should_hit(0) is True
+    p["difficulty"] = "master"
+    assert g._ai_should_hit(0) is False
+    p["difficulty"] = "beginner"
+    assert g._ai_should_hit(0) is False
+
+    # 局面 C：有第二次机会且 3 张牌时，入门级仍会保守停牌，熟练/大师继续利用护盾
+    p["second_chance"] = True
+    p["numbers"] = [1, 2, 3]
+    g.s["deck"] = ["N1", "N2", "N3"] + ["+2"] * 47
+    p["difficulty"] = "beginner"
+    assert g._ai_should_hit(0) is False
+    p["difficulty"] = "skilled"
+    assert g._ai_should_hit(0) is True
+    p["difficulty"] = "master"
+    assert g._ai_should_hit(0) is True
+
+    # 局面 D：目标选择——控制牌优先甩给领先者，入门级只会乱丢给分最低的对手
+    g2 = make_game(["+2"] * 10, n=3, ai_flags=[True, True, True])
+    g2._p(1).update({"numbers": [12], "modifiers": ["+10", "+10"]})
+    g2._p(2).update({"numbers": [1], "modifiers": []})
+    g2._p(0)["difficulty"] = "beginner"
+    assert g2._ai_choose_target("FREEZE", 0, [1, 2]) == 2
+    g2._p(0)["difficulty"] = "skilled"
+    assert g2._ai_choose_target("FREEZE", 0, [1, 2]) == 1
+    g2._p(0)["difficulty"] = "master"
+    assert g2._ai_choose_target("FREEZE", 0, [1, 2]) == 1
